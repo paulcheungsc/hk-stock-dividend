@@ -47,6 +47,21 @@
     return `<span class="${cls}">${sign}${x.toFixed(d === undefined ? 2 : d)}%</span>`;
   }
 
+  // 股息率分檔：<4% 黑、4%–8% 黃、>8% 紅
+  function yieldBand(v) {
+    const x = n(v);
+    if (x === null) return "y-none";
+    if (x > 8) return "y-hi";
+    if (x >= 4) return "y-mid";
+    return "y-lo";
+  }
+
+  function yieldCell(v, d) {
+    const x = n(v);
+    if (x === null) return '<span class="muted">—</span>';
+    return `${x.toFixed(d === undefined ? 2 : d)}%`;
+  }
+
   function cap(v) {
     const x = n(v);
     if (x === null) return '<span class="muted">—</span>';
@@ -206,8 +221,8 @@
         <td class="num">${pct(s.chg10y)}</td>
         <td class="num">${pct(s.ave_change_year)}</td>
         <td class="num">${num(s.latest_dps, 3)}${s.latest_dps_year ? ` <span class="tag">${esc(s.latest_dps_year)}</span>` : ""}</td>
-        <td class="num">${dpsYield === null ? '<span class="muted">—</span>' : dpsYield.toFixed(2) + "%"}</td>
-        <td class="num">${n(s.dividend_yield) === null ? '<span class="muted">—</span>' : n(s.dividend_yield).toFixed(2) + "%"}</td>
+        <td class="num ${yieldBand(dpsYield)}">${yieldCell(dpsYield)}</td>
+        <td class="num ${yieldBand(s.dividend_yield)}">${yieldCell(s.dividend_yield)}</td>
         <td class="sub">${s.price_synced_at ? esc(String(s.price_synced_at).slice(0, 16)) : "—"}</td>
         <td>
           <button class="ghost" data-refresh="${esc(s.code)}" title="刷新">刷新</button>
@@ -246,8 +261,8 @@
           <span class="hint">共 ${rows.length} 隻</span>
           ${state.group ? '<button id="clearGroup" class="ghost">顯示全部</button>' : ""}
         </div>
-        <div class="table-scroll">
-          <table>
+        <div class="table-scroll sticky-head">
+          <table class="overview-table">
             <thead><tr>
               <th>代號</th><th>名稱</th><th>組別</th><th>現價</th><th>升跌%</th><th>52週高</th><th>52週低</th>
               <th>EPS</th><th>PE</th><th>市值</th><th>1年</th><th>今年至今</th><th>3年</th><th>5年</th><th>10年</th>
@@ -593,7 +608,7 @@
           <div class="stat"><div class="k">EPS${Number(s.eps_estimated) ? ' <span class="tag est">推算</span>' : ""}</div><div class="v">${num(s.eps)}</div></div>
           <div class="stat"><div class="k">PE</div><div class="v">${num(s.pe)}</div></div>
           <div class="stat"><div class="k">市值</div><div class="v small">${cap(s.market_cap)}</div></div>
-          <div class="stat"><div class="k">股息率</div><div class="v">${n(s.dividend_yield) === null ? "—" : n(s.dividend_yield).toFixed(2) + "%"}</div><div class="sub">按 ${s.latest_dps_year ? esc(s.latest_dps_year) : "—"} 全年 ${num(s.latest_dps, 3)}${s.partial_dps ? `｜${esc(s.partial_dps_year)} 中期 ${num(s.partial_dps, 3)} 未計全年` : ""}</div></div>
+          <div class="stat"><div class="k">股息率</div><div class="v ${yieldBand(s.dividend_yield)} badge">${n(s.dividend_yield) === null ? "—" : n(s.dividend_yield).toFixed(2) + "%"}</div><div class="sub">按 ${s.latest_dps_year ? esc(s.latest_dps_year) : "—"} 全年 ${num(s.latest_dps, 3)}${s.partial_dps ? `｜${esc(s.partial_dps_year)} 中期 ${num(s.partial_dps, 3)} 未計全年` : ""}</div></div>
           <div class="stat"><div class="k">1年變動</div><div class="v small">${pct(s.chg1y)}</div></div>
           <div class="stat"><div class="k">今年至今</div><div class="v small">${pct(s.ytd)}</div><div class="sub">現價 vs ${s.yearly && s.yearly.length ? (Number(s.yearly[s.yearly.length - 1].year) - 1) : ""} 年末收市</div></div>
           <div class="stat"><div class="k">3年變動</div><div class="v small">${pct(s.chg3y)}</div></div>
@@ -637,7 +652,7 @@
                 <tr data-year="${r.year}">
                   <td>${r.year}</td>
                   <td><input data-f="dps" value="${r.dps == null ? "" : r.dps}" placeholder="—"></td>
-                  <td class="num">${r.yield_pct == null ? '<span class="muted">—</span>' : Number(r.yield_pct).toFixed(2) + "%"}</td>
+                  <td class="num ${yieldBand(r.yield_pct)}">${r.yield_pct == null ? '<span class="muted">—</span>' : Number(r.yield_pct).toFixed(2) + "%"}</td>
                   <td><input data-f="payout_ratio" value="${r.payout_ratio == null ? "" : r.payout_ratio}" placeholder="—"></td>
                   <td><input data-f="profit_m" value="${r.profit_m == null ? "" : r.profit_m}" placeholder="—"></td>
                   <td><input data-f="profit_growth" value="${r.profit_growth == null ? "" : r.profit_growth}" placeholder="—"></td>
@@ -827,7 +842,7 @@
         <tbody>${groups.map((g) => `<tr>
           <td>${esc(g.name)}</td>
           <td class="num">${g.count}</td>
-          <td class="num">${g.yield == null ? "—" : g.yield.toFixed(2) + "%"}</td>
+          <td class="num ${yieldBand(g.yield)}">${g.yield == null ? "—" : g.yield.toFixed(2) + "%"}</td>
           <td class="num">${g.pe == null ? "—" : g.pe.toFixed(1)}</td>
           <td class="num">${g.chg3y == null ? "—" : g.chg3y.toFixed(2) + "%"}</td>
           <td class="num">${g.chg5y == null ? "—" : g.chg5y.toFixed(2) + "%"}</td>
