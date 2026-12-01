@@ -232,6 +232,7 @@
           <span class="spacer"></span>
           <button class="primary" id="addBtn">新增股票</button>
           <button id="refreshAll">全部刷新</button>
+          <button id="divSyncAll">全部抓派息</button>
           <button id="groupBtn">組別管理</button>
         </div>
         <div class="group-cards">${groupCards}</div>
@@ -262,6 +263,7 @@
     $("#addBtn").addEventListener("click", openAddModal);
     $("#groupBtn").addEventListener("click", openGroupModal);
     $("#refreshAll").addEventListener("click", refreshAll);
+    $("#divSyncAll").addEventListener("click", syncAllDividends);
     const clear = $("#clearGroup");
     if (clear) clear.addEventListener("click", () => { state.group = null; renderOverview(); });
 
@@ -322,6 +324,95 @@
       btn.disabled = false;
       btn.textContent = "全部刷新";
     }
+  }
+
+  // ---------- 派息抓取 ----------
+  async function syncAllDividends() {
+    const btn = $("#divSyncAll");
+    if (state.busy) return;
+    if (!confirm("會逐隻股票從網上抓取每年派息並覆蓋資料庫內的派息金額（派息率不動）。繼續？")) return;
+    state.busy = true;
+    btn.disabled = true;
+    let offset = 0, total = 0, written = 0, failed = 0;
+    try {
+      while (true) {
+        btn.textContent = `抓派息… ${total}`;
+        const r = await api("dividends.syncAll", { body: { offset, limit: 4 } });
+        total += r.done.length;
+        written += r.done.reduce((a, x) => a + x.written, 0);
+        failed += r.failed.length;
+        offset = r.next_offset;
+        if (!r.has_more || r.processed === 0) break;
+      }
+      toast(`派息抓取完成：${total} 隻，更新 ${written} 個年度${failed ? "，失敗 " + failed + " 隻" : ""}`);
+      await renderOverview();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      state.busy = false;
+      btn.disabled = false;
+      btn.textContent = "全部抓派息";
+    }
+  }
+
+  async function openDividendModal(code) {
+    const mask = document.createElement("div");
+    mask.className = "modal-mask";
+    mask.innerHTML = `<div class="modal">
+      <h3>網上抓派息 · ${esc(code)}</h3>
+      <div id="dvBody" class="muted" style="font-size:13px">抓取中…</div>
+      <div class="modal-actions">
+        <button id="dvCancel">關閉</button>
+        <button class="primary" id="dvApply" disabled>套用到資料庫</button>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+    const close = () => mask.remove();
+    mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
+    mask.querySelector("#dvCancel").addEventListener("click", close);
+
+    let preview = null;
+    try {
+      preview = await api("dividends.preview", { params: { code } });
+    } catch (e) {
+      mask.querySelector("#dvBody").innerHTML = `<span class="down">${esc(e.message)}</span>`;
+      return;
+    }
+    const diff = preview.diff || [];
+    const badge = (st) => st === "new" ? '<span class="tag">新增</span>'
+      : st === "changed" ? '<span class="tag est">覆蓋</span>' : '<span class="muted">相同</span>';
+    const rows = diff.slice().reverse().map((d) => `<tr>
+        <td>${d.year}</td>
+        <td class="num">${d.old == null ? '<span class="muted">—</span>' : Number(d.old).toFixed(4)}</td>
+        <td class="num">${Number(d.new).toFixed(4)}</td>
+        <td class="num">${d.events || 1}</td>
+        <td>${badge(d.status)}</td>
+      </tr>`).join("");
+    mask.querySelector("#dvBody").innerHTML = `
+      <div style="margin-bottom:8px">來源：${esc(preview.source)}　幣別：${esc(preview.currency)}
+        ${preview.fx && preview.fx.fx ? `　匯率日 ${esc(preview.fx.date)}（USD/CNY 派息已折算港幣）` : ""}</div>
+      <div style="margin-bottom:8px">共 ${preview.years.length} 個年度：新增 ${preview.count.new}、覆蓋 ${preview.count.changed}、不變 ${preview.years.length - preview.count.new - preview.count.changed}</div>
+      ${diff.length ? `<div class="table-scroll" style="max-height:320px;overflow:auto"><table>
+          <thead><tr><th>年度</th><th>現值</th><th>網上新值</th><th>筆數</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>` : '<div class="muted">網上查不到現金派息紀錄。</div>'}
+      ${(preview.skipped || []).length ? `<div class="muted" style="margin-top:8px;font-size:12px">已略過非現金紀錄：${preview.skipped.slice(0, 3).map(esc).join("；")}${preview.skipped.length > 3 ? "…" : ""}</div>` : ""}`;
+
+    const applyBtn = mask.querySelector("#dvApply");
+    applyBtn.disabled = !diff.length;
+    applyBtn.addEventListener("click", async () => {
+      applyBtn.disabled = true;
+      applyBtn.textContent = "寫入中…";
+      try {
+        const r = await api("dividends.sync", { body: { code } });
+        toast(`已更新 ${r.written} 個年度（不變 ${r.unchanged}）`);
+        close();
+        route();
+      } catch (e) {
+        toast(e.message, true);
+        applyBtn.disabled = false;
+        applyBtn.textContent = "套用到資料庫";
+      }
+    });
   }
 
   // ---------- 新增股票 ----------
@@ -479,6 +570,7 @@
           <div class="actions">
             <a class="btn" href="#/">← 返回</a>
             <button class="primary" id="dRefresh">刷新行情與歷史</button>
+            <button id="dDivSync">網上抓派息</button>
           </div>
         </div>
       </div>
@@ -491,7 +583,7 @@
           <div class="stat"><div class="k">EPS${Number(s.eps_estimated) ? ' <span class="tag est">推算</span>' : ""}</div><div class="v">${num(s.eps)}</div></div>
           <div class="stat"><div class="k">PE</div><div class="v">${num(s.pe)}</div></div>
           <div class="stat"><div class="k">市值</div><div class="v small">${cap(s.market_cap)}</div></div>
-          <div class="stat"><div class="k">股息率</div><div class="v">${n(s.dividend_yield) === null ? "—" : n(s.dividend_yield).toFixed(2) + "%"}</div><div class="sub">最新派息 ${num(s.latest_dps, 3)}${s.latest_dps_year ? `（${esc(s.latest_dps_year)}）` : ""}</div></div>
+          <div class="stat"><div class="k">股息率</div><div class="v">${n(s.dividend_yield) === null ? "—" : n(s.dividend_yield).toFixed(2) + "%"}</div><div class="sub">按 ${s.latest_dps_year ? esc(s.latest_dps_year) : "—"} 全年 ${num(s.latest_dps, 3)}${s.partial_dps ? `｜${esc(s.partial_dps_year)} 中期 ${num(s.partial_dps, 3)} 未計全年` : ""}</div></div>
           <div class="stat"><div class="k">3年變動</div><div class="v small">${pct(s.chg3y)}</div></div>
           <div class="stat"><div class="k">5年變動</div><div class="v small">${pct(s.chg5y)}</div></div>
           <div class="stat"><div class="k">10年變動</div><div class="v small">${pct(s.chg10y)}</div></div>
@@ -556,6 +648,8 @@
         route();
       } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = "刷新行情與歷史"; }
     });
+
+    $("#dDivSync").addEventListener("click", () => openDividendModal(s.code));
 
     $("#addYear").addEventListener("click", async () => {
       const y = Number($("#newYear").value);
