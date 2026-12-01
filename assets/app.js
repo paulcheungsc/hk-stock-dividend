@@ -162,7 +162,8 @@
     }
 
     const list = state.stocks.filter((s) => {
-      if (state.group && s.group_id !== state.group) return false;
+      // mysqli 回傳的數字是字串，這裡一律用 Number 比較，避免組別篩選失效
+      if (state.group && Number(s.group_id) !== Number(state.group)) return false;
       if (state.q) {
         const q = state.q.toLowerCase();
         return (s.code || "").toLowerCase().includes(q) || (s.name || "").toLowerCase().includes(q);
@@ -172,8 +173,8 @@
     const rows = sortStocks(list);
 
     const groupCards = state.groups.map((g) => {
-      const members = state.stocks.filter((s) => s.group_id === g.id);
-      const active = state.group === g.id ? " active" : "";
+      const members = state.stocks.filter((s) => Number(s.group_id) === Number(g.id));
+      const active = Number(state.group) === Number(g.id) ? " active" : "";
       const gy = avg(members, "dividend_yield");
       const gp = avg(members, "pe");
       return `<div class="group-card${active}" data-group="${g.id}">
@@ -238,7 +239,7 @@
 
       <div class="panel">
         <div class="panel-head">
-          <h2>${state.group ? esc((state.groups.find((g) => g.id === state.group) || {}).name || "全部") : "全部股票"}</h2>
+          <h2>${state.group ? esc((state.groups.find((g) => Number(g.id) === Number(state.group)) || {}).name || "全部") : "全部股票"}</h2>
           <span class="hint">共 ${rows.length} 隻</span>
           ${state.group ? '<button id="clearGroup" class="ghost">顯示全部</button>' : ""}
         </div>
