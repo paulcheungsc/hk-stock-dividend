@@ -309,7 +309,7 @@
     try {
       while (true) {
         btn.textContent = `刷新中… ${total}`;
-        const r = await api("stocks.refreshAll", { body: { offset, limit: 3 } });
+        const r = await api("stocks.refreshAll", { body: { offset, limit: 2 } });
         total += r.done.length;
         failed += r.failed.length;
         offset = r.next_offset;
@@ -592,7 +592,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h2>派息變化</h2><span class="hint">柱：每股派息　線：派息率</span></div>
+        <div class="panel-head"><h2>派息變化</h2><span class="hint">柱：每股派息　線：股息率／派息率</span></div>
         <div class="chart-box"><canvas id="chartDiv"></canvas></div>
       </div>
 
@@ -602,7 +602,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h2>股票價格變化</h2><span class="hint">每年首日開市價、最後一日收市價（後復權）</span></div>
+        <div class="panel-head"><h2>股票價格變化</h2><span class="hint">每年首日開市價、最後一日收市價（真實價，未復權）</span></div>
         <div class="chart-box"><canvas id="chartPrice"></canvas></div>
       </div>
 
@@ -617,7 +617,7 @@
         <div class="table-scroll">
           <table class="edit-table">
             <thead><tr>
-              <th>年份</th><th>每股派息</th><th>派息率</th><th>派息增長%</th>
+              <th>年份</th><th>每股派息</th><th>股息率</th><th>派息率</th><th>派息增長%</th>
               <th>盈利(百萬)</th><th>盈利增長%</th><th>首日開市</th><th>末日收市</th><th>年度變動%</th><th></th>
             </tr></thead>
             <tbody>
@@ -625,6 +625,7 @@
                 <tr data-year="${r.year}">
                   <td>${r.year}</td>
                   <td><input data-f="dps" value="${r.dps == null ? "" : r.dps}" placeholder="—"></td>
+                  <td class="num">${r.yield_pct == null ? '<span class="muted">—</span>' : Number(r.yield_pct).toFixed(2) + "%"}</td>
                   <td><input data-f="payout_ratio" value="${r.payout_ratio == null ? "" : r.payout_ratio}" placeholder="—"></td>
                   <td class="num">${r.dividend_growth == null ? "—" : r.dividend_growth.toFixed(2) + "%"}</td>
                   <td><input data-f="profit_m" value="${r.profit_m == null ? "" : r.profit_m}" placeholder="—"></td>
@@ -633,7 +634,7 @@
                   <td><input data-f="last_close" value="${r.last_close == null ? "" : r.last_close}" placeholder="—"></td>
                   <td class="num">${r.year_change == null ? "—" : r.year_change.toFixed(2) + "%"}</td>
                   <td><button class="ghost" data-save="${r.year}">儲存</button></td>
-                </tr>`).join("") : '<tr><td colspan="10" class="empty">尚無年度資料，可按「刷新」自動抓取，或手動新增年份</td></tr>'}
+                </tr>`).join("") : '<tr><td colspan="11" class="empty">尚無年度資料，可按「刷新」自動抓取，或手動新增年份</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -686,13 +687,14 @@
         labels,
         datasets: [
           { type: "bar", label: "每股派息", data: rows.map((r) => r.dps), backgroundColor: "rgba(31,111,208,.55)", yAxisID: "y", borderRadius: 3 },
-          { type: "line", label: "派息率 %", data: rows.map((r) => (r.payout_ratio == null ? null : +(r.payout_ratio * 100).toFixed(2))), borderColor: "#b7791f", backgroundColor: "#b7791f", yAxisID: "y1", tension: .25, spanGaps: true, pointRadius: 2 },
+          { type: "line", label: "股息率 %（派息÷當年收市價）", data: rows.map((r) => r.yield_pct), borderColor: "#b7791f", backgroundColor: "#b7791f", yAxisID: "y1", tension: .25, spanGaps: true, pointRadius: 2 },
+          { type: "line", label: "派息率 %（派息÷盈利）", data: rows.map((r) => (r.payout_ratio == null ? null : +(r.payout_ratio * 100).toFixed(2))), borderColor: "#8a94a6", backgroundColor: "#8a94a6", borderDash: [4, 3], yAxisID: "y1", tension: .25, spanGaps: true, pointRadius: 2 },
         ],
       },
       options: Object.assign({}, baseOpts, {
         scales: {
           y: { position: "left", title: { display: true, text: "每股派息" }, grid: { color: "#f0f3f7" } },
-          y1: { position: "right", title: { display: true, text: "派息率 %" }, grid: { drawOnChartArea: false } },
+          y1: { position: "right", title: { display: true, text: "股息率 / 派息率 %" }, grid: { drawOnChartArea: false } },
         },
       }),
     }));
